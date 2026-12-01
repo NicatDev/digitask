@@ -9,6 +9,7 @@ import {
     MessageOutlined,
     DownOutlined,
     AndroidOutlined,
+    AppleOutlined,
     LoadingOutlined
 } from '@ant-design/icons';
 import { useAuth } from '../../../context/AuthContext';
@@ -82,6 +83,14 @@ const AppHeader = ({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) => {
                         icon={<AndroidOutlined style={{ color: '#3DDC84', fontSize: '18px' }} />}
                         onClick={() => window.open('/digitask-20261126b.apk', '_blank')}
                         title="Android APK Yüklə"
+                    />
+
+                    {/* iOS App Store */}
+                    <Button
+                        type="text"
+                        icon={<AppleOutlined style={{ color: '#262626', fontSize: '18px' }} />}
+                        onClick={() => window.open('https://apps.apple.com/az/app/digitask/id6839693177', '_blank', 'noopener,noreferrer')}
+                        title="iOS tətbiqini App Store-dan yüklə"
                     />
 
                     {/* Chat Messages */}
