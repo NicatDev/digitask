@@ -57,3 +57,6 @@ yarn-error.log*
 
 # App Store materials (screenshots, listing texts) - local only
 appstore/
+
+# Django secret key (serverdə yaradılır)
+backend/.secret_key

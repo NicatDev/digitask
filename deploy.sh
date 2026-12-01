@@ -73,6 +73,20 @@ else
 fi
 "$PY" -c "import openpyxl, django; print('openpyxl', openpyxl.__version__, '| django', django.get_version())"
 
+# SECRET_KEY repoda deyil — ilk deploy-da serverdə yaradılır (JWT tokenləri bununla imzalanır)
+KEY_FILE="$BACKEND_DIR/.secret_key"
+if [ ! -s "$KEY_FILE" ]; then
+    log "Backend: yeni SECRET_KEY yaradılır (bütün istifadəçilər yenidən daxil olmalıdır)"
+    (umask 077; "$PY" -c "import secrets; print(secrets.token_urlsafe(64))" > "$KEY_FILE")
+fi
+DAPHNE_USER="$(systemctl show -p User --value daphne.service 2>/dev/null || true)"
+chown "$SERVICE_USER" "$KEY_FILE"
+if [ -n "$DAPHNE_USER" ] && [ "$DAPHNE_USER" != "root" ] && [ "$DAPHNE_USER" != "$SERVICE_USER" ]; then
+    chmod 644 "$KEY_FILE"   # daphne başqa istifadəçi ilə işləyir
+else
+    chmod 600 "$KEY_FILE"
+fi
+
 # Migration faylları git-də saxlanılmır (.gitignore) — serverdə yaradılır
 log "Backend: makemigrations"
 "$PY" manage.py makemigrations --noinput

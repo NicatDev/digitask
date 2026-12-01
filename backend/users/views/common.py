@@ -1,6 +1,7 @@
 from rest_framework import viewsets, filters
 from ..models import Region, Group
 from ..serializers import RegionSerializer, GroupSerializer
+from ..permissions import IsAdminOrReadOnly
 
 class BaseSoftDeleteViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
@@ -13,11 +14,13 @@ class BaseSoftDeleteViewSet(viewsets.ModelViewSet):
 class RegionViewSet(BaseSoftDeleteViewSet):
     queryset = Region.objects.all()
     serializer_class = RegionSerializer
+    permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.SearchFilter]
     search_fields = ['name']
 
 class GroupViewSet(BaseSoftDeleteViewSet):
     queryset = Group.objects.all()
     serializer_class = GroupSerializer
+    permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'description', 'region__name']

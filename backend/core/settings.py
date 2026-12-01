@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import secrets
 from pathlib import Path
 import os
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -20,7 +21,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-8m#6w%im$(e!8$($0x7ofn3$)u22yog+yxxygsts(d=yb@l^gy'
+def _load_secret_key():
+    """
+    Açar repoda saxlanılmır: əvvəl DJANGO_SECRET_KEY mühit dəyişəni, sonra backend/.secret_key faylı.
+    Fayl yoxdursa yaradılır (serverdə bunu deploy.sh edir və düzgün sahib verir).
+    """
+    key = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+    if key:
+        return key
+    path = BASE_DIR / '.secret_key'
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(64), encoding='utf-8')
+    return path.read_text(encoding='utf-8').strip()
+
+
+SECRET_KEY = _load_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -189,6 +204,10 @@ CSRF_TRUSTED_ORIGINS = ["https://new.digitask.digigroup.az", "https://new-app.di
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    # Standart: bütün API üçün giriş tələb olunur. Açıq olmalı endpoint öz permission_classes-ını yazır.
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
     ),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }

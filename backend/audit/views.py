@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import AuditLog
+from users.permissions import IsAdminUserRole
 
 class AuditLogSerializer(serializers.ModelSerializer):
     user_name = serializers.SerializerMethodField()
@@ -30,7 +31,7 @@ class AuditLogPagination(PageNumberPagination):
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAdminUserRole]  # jurnal yalnız administratorlara
     pagination_class = AuditLogPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = {
@@ -83,7 +84,9 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 qs = qs.exclude(path__icontains=path_part)
             return qs
 
-    @action(detail=False, methods=['post'], url_path='notification-errors')
+    # Cihaz xətası göndərmək hər daxil olmuş istifadəçiyə açıqdır
+    @action(detail=False, methods=['post'], url_path='notification-errors',
+            permission_classes=[permissions.IsAuthenticated])
     def notification_errors(self, request):
         """Store mobile/web notification error diagnostics in audit logs."""
         payload = request.data if isinstance(request.data, dict) else {'raw': request.data}
