@@ -1,6 +1,7 @@
 """Tapşırıq bildirişləri üçün mətn və alıcı siyahıları."""
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 User = get_user_model()
 
@@ -37,6 +38,20 @@ def user_ids_privileged_in_task_group(task) -> list:
         ):
             out.append(u.pk)
     return out
+
+
+def user_ids_staff_or_superuser() -> list:
+    """Django-da is_staff və ya is_superuser olan aktiv istifadəçilər (qrupdan asılı olmayaraq)."""
+    return list(
+        User.objects.filter(is_active=True)
+        .filter(Q(is_staff=True) | Q(is_superuser=True))
+        .values_list('pk', flat=True)
+    )
+
+
+def user_ids_task_created_or_done_recipients(task) -> list:
+    """Yeni / tamamlanmış tapşırıq: qrupdakı hamı ∪ bütün staff və superuser-lər (qrup boş olsa da)."""
+    return sorted(set(user_ids_in_task_group(task)) | set(user_ids_staff_or_superuser()))
 
 
 def user_ids_assignee_change_recipients(task) -> list:

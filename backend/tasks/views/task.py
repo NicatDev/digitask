@@ -33,8 +33,8 @@ from notifications.services import send_notification  # type: ignore
 from notifications.task_helpers import (
     format_task_line,
     task_with_customer,
-    user_ids_in_task_group,
     user_ids_privileged_in_task_group,
+    user_ids_task_created_or_done_recipients,
 )
 from users.task_permissions import (
     can_task_action,
@@ -291,10 +291,8 @@ class TaskViewSet(viewsets.ModelViewSet):
         )
 
         task = task_with_customer(task)
-        if not task.group_id:
-            return
-
-        recipient_ids = user_ids_in_task_group(task)
+        # Qrupdakı hamı + qrupdan asılı olmayaraq Django staff/superuser-lər
+        recipient_ids = user_ids_task_created_or_done_recipients(task)
         if not recipient_ids:
             return
 
@@ -574,7 +572,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             if old_status != new_status:
                 if new_status == Task.Status.DONE:
                     self._deduct_task_products(task, request.user)
-                    done_ids = user_ids_in_task_group(task)
+                    done_ids = user_ids_task_created_or_done_recipients(task)
                     if done_ids:
                         send_notification(
                             title="Tapşırıq tamamlandı",
