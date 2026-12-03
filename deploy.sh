@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Digitask deploy: frontend build + backend update + restart services.
-# Usage (on server):  sudo bash /app/deploy.sh
+# Digitask deploy: backend update + restart services + frontend build.
+# Usage (on server, as root):  bash /app/deploy.sh
+#
+# Ardıcıllıq bilərəkdəndir: əvvəl backend və servislər (təhlükəsizlik və API düzəlişləri
+# frontend-dən asılı olmadan tətbiq olunur), sonra frontend. Frontend alınmasa
+# köhnə sayt olduğu kimi qalır və skript sonda xəta kodu ilə bitir.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,14 +12,7 @@ FRONTEND_DIR="$APP_DIR/frontend"
 BACKEND_DIR="$APP_DIR/backend"
 
 log() { echo -e "\n\033[1;32m==> $*\033[0m"; }
-
-# --- Frontend -------------------------------------------------------------
-log "Frontend: npm install"
-cd "$FRONTEND_DIR"
-npm install
-
-log "Frontend: npm run build"
-npm run build
+warn() { echo -e "\n\033[1;33m!!! $*\033[0m"; }
 
 # --- Backend --------------------------------------------------------------
 cd "$BACKEND_DIR"
@@ -104,13 +101,76 @@ systemctl restart redis
 systemctl restart digitask.socket digitask.service
 systemctl restart daphne
 
+# --- Frontend -------------------------------------------------------------
+# Vite 7 tələbi: Node ^20.19 və ya >=22.12. Sistemdəki (məs. v12) köhnə ola bilər,
+# ona görə nvm / n / /usr/local / /opt yollarında uyğun olan ən yeni versiya axtarılır.
+node_ok() {
+    local v major minor
+    v="$("$1" -v 2>/dev/null)" || return 1
+    v="${v#v}"; major="${v%%.*}"; minor="${v#*.}"; minor="${minor%%.*}"
+    [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+    { [ "$major" -eq 20 ] && [ "$minor" -ge 19 ]; } ||
+        { [ "$major" -eq 22 ] && [ "$minor" -ge 12 ]; } ||
+        [ "$major" -ge 23 ]
+}
+
+find_node() {
+    local cand best="" best_v="" v
+    shopt -s nullglob
+    for cand in \
+        "${DEPLOY_NODE:-}" \
+        "$(command -v node 2>/dev/null || true)" \
+        /usr/local/bin/node /usr/bin/node \
+        /root/.nvm/versions/node/*/bin/node \
+        /home/*/.nvm/versions/node/*/bin/node \
+        /usr/local/n/versions/node/*/bin/node \
+        /opt/node*/bin/node /opt/nodejs*/bin/node; do
+        [ -n "$cand" ] && [ -x "$cand" ] || continue
+        node_ok "$cand" || continue
+        v="$("$cand" -v)"
+        if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "${best_v#v}" "${v#v}" | sort -V | tail -n1)" = "${v#v}" ]; then
+            best="$cand"; best_v="$v"
+        fi
+    done
+    shopt -u nullglob
+    [ -n "$best" ] && echo "$best"
+}
+
+FRONTEND_STATUS="ok"
+NODE_BIN="$(find_node || true)"
+if [ -z "$NODE_BIN" ]; then
+    FRONTEND_STATUS="Uyğun Node tapılmadı (lazımdır: 20.19+ və ya 22.12+; mövcud: $(node -v 2>/dev/null || echo yoxdur))"
+else
+    export PATH="$(dirname "$NODE_BIN"):$PATH"
+    log "Frontend: Node $(node -v) ($NODE_BIN), npm $(npm -v)"
+    cd "$FRONTEND_DIR"
+    # Yeni build ayrıca qovluğa yığılır; yalnız uğurlu olanda köhnə dist ilə əvəzlənir.
+    # Beləliklə build yarımçıq qalsa, sayt köhnə versiya ilə işləməyə davam edir.
+    rm -rf dist.new
+    if npm install && npm run build -- --outDir dist.new --emptyOutDir && [ -f dist.new/index.html ]; then
+        rm -rf dist.old
+        [ -d dist ] && mv dist dist.old
+        mv dist.new dist
+        rm -rf dist.old
+    else
+        rm -rf dist.new
+        FRONTEND_STATUS="npm install / build alınmadı (köhnə sayt saxlanıldı)"
+    fi
+fi
+
 log "Nginx: config test + reload"
 nginx -t
 systemctl reload nginx
 
 log "Service status"
 for s in redis digitask daphne nginx; do
-    printf "  %-10s %s\n" "$s" "$(systemctl is-active "$s")"
+    printf "  %-10s %s\n" "$s" "$(systemctl is-active "$s" || true)"
 done
+
+if [ "$FRONTEND_STATUS" != "ok" ]; then
+    warn "Backend yeniləndi, AMMA frontend yenilənmədi: $FRONTEND_STATUS"
+    warn "Node qurmaq üçün (bir dəfə):  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs"
+    exit 2
+fi
 
 log "Deploy finished"
