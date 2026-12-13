@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { getMe } from '../axios/api/account';
 import { message } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import { taskLoginLink } from '../utils/taskNotificationLink';
 
 const AuthContext = createContext();
 
@@ -19,12 +20,12 @@ export const AuthProvider = ({ children }) => {
                 setUser(response.data);
             } else {
                 setUser(null);
-                if (redirectOnError) navigate('/login');
+                if (redirectOnError) navigate(taskLoginLink(window.location));
             }
         } catch (error) {
             console.error('Fetch user failed', error);
             setUser(null);
-            if (redirectOnError) navigate('/login');
+            if (redirectOnError) navigate(taskLoginLink(window.location));
         } finally {
             setLoading(false);
         }

@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Form, message, Grid } from 'antd';
+import { useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { getTasks, createTask, updateTask, deleteTask, updateTaskStatus, getServices, getColumns, getTaskTypes, addTaskAssignee, joinTask, markTaskExternalArchived } from '../../../../axios/api/tasks';
+import { getTask, getTasks, createTask, updateTask, deleteTask, updateTaskStatus, getServices, getColumns, getTaskTypes, addTaskAssignee, joinTask, markTaskExternalArchived } from '../../../../axios/api/tasks';
 import { getGroups, getUsers, updateMyProfile } from '../../../../axios/api/account';
 import { handleApiError } from '../../../../utils/errorHandler';
 import { useAuth } from '../../../../context/AuthContext';
@@ -47,7 +48,7 @@ L.Icon.Default.mergeOptions({
     shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-const TaskTab = ({ isActive }) => {
+const TaskTab = ({ isActive, linkedTaskId }) => {
     const [data, setData] = useState([]);
     const [groups, setGroups] = useState([]);
     const [users, setUsers] = useState([]);
@@ -62,6 +63,7 @@ const TaskTab = ({ isActive }) => {
 
     const [loading, setLoading] = useState(false);
     const { user, refetchUser } = useAuth();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     // Filter States
     const [searchText, setSearchText] = useState('');
@@ -126,12 +128,49 @@ const TaskTab = ({ isActive }) => {
     const [currentTaskForDocuments, setCurrentTaskForDocuments] = useState(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [selectedTaskForDetail, setSelectedTaskForDetail] = useState(null);
+    const [linkedTask, setLinkedTask] = useState(null);
     const [isAssigneeModalOpen, setIsAssigneeModalOpen] = useState(false);
     const [currentTaskForAssignee, setCurrentTaskForAssignee] = useState(null);
     const [isAddressEditOpen, setIsAddressEditOpen] = useState(false);
     const [addressEditCustomer, setAddressEditCustomer] = useState(null);
     const [isSubmittingTaskForm, setIsSubmittingTaskForm] = useState(false);
     const lastCreateSubmitAtRef = useRef(0);
+
+    useEffect(() => {
+        if (!linkedTaskId) return;
+
+        let cancelled = false;
+        getTask(linkedTaskId).then(({ data }) => {
+            if (cancelled) return;
+            setLinkedTask({ id: linkedTaskId, data });
+        }).catch((error) => {
+            if (cancelled) return;
+            const status = error.response?.status;
+            message.error(status === 403 || status === 404
+                ? 'Tapşırıq tapılmadı və ya giriş icazəniz yoxdur.'
+                : 'Tapşırıq açılmadı.');
+        });
+
+        return () => { cancelled = true; };
+    }, [linkedTaskId]);
+
+    const clearLinkedTask = () => {
+        setLinkedTask(null);
+        if (linkedTaskId) {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.delete('task');
+            setSearchParams(nextParams, { replace: true });
+        }
+    };
+
+    const detailTask = linkedTaskId
+        ? (linkedTask?.id === linkedTaskId ? linkedTask.data : null)
+        : selectedTaskForDetail;
+
+    const closeTaskDetail = () => {
+        setIsDetailModalOpen(false);
+        clearLinkedTask();
+    };
 
     const [form] = Form.useForm();
     const taskCaps = {
@@ -707,6 +746,7 @@ const TaskTab = ({ isActive }) => {
                     handleOpenAddressEditor({ id: record.customer, name: record.customer_name })
                 }
                 onViewDetail={(record) => {
+                    clearLinkedTask();
                     setSelectedTaskForDetail(record);
                     setIsDetailModalOpen(true);
                 }}
@@ -792,9 +832,9 @@ const TaskTab = ({ isActive }) => {
             />
 
             <TaskDetailModal
-                open={isDetailModalOpen}
-                onCancel={() => setIsDetailModalOpen(false)}
-                task={selectedTaskForDetail}
+                open={linkedTaskId ? Boolean(detailTask) : isDetailModalOpen}
+                onCancel={closeTaskDetail}
+                task={detailTask}
                 services={services}
                 onEdit={openEditModal}
                 onStatusChange={openStatusModal}
@@ -807,7 +847,7 @@ const TaskTab = ({ isActive }) => {
                 onSendToChat={setTaskForChat}
                 onDelete={handleDelete}
                 onMarkExternalArchived={handleMarkExternalArchived}
-                canComment={selectedTaskForDetail ? canForTask(TASK_ACTIONS.COMMENT_ACTIVITY, selectedTaskForDetail) : taskCaps.canCommentActivity}
+                canComment={detailTask ? canForTask(TASK_ACTIONS.COMMENT_ACTIVITY, detailTask) : taskCaps.canCommentActivity}
                 canForTask={canForTask}
                 disableEdit={!taskCaps.canEditGeneral}
                 disableDelete={!taskCaps.canDelete}

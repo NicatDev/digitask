@@ -100,6 +100,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
         builder: (_) => TaskDetailModal(
           task: Map<String, dynamic>.from(res.data),
           canCommentActivity: false,

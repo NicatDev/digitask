@@ -100,6 +100,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             separatorBuilder: (context, index) => const Divider(height: 1),
             itemBuilder: (context, index) {
               final notification = notifications[index];
+              final taskId = notification.relatedTaskId;
               return ListTile(
                 leading: CircleAvatar(
                   backgroundColor: _getIconColor(notification.notificationType).withOpacity(0.1),
@@ -127,9 +128,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ],
                 ),
-                onTap: () {
-                  // Optionally mark specific notification as read or navigate
-                },
+                onTap: taskId == null || notification.notificationType == 'chat_message'
+                    ? null
+                    : () => _notificationService.openTaskFromNotification(taskId),
               );
             },
           );

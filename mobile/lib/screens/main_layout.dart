@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/screens/auth/login_screen.dart';
@@ -21,6 +24,7 @@ import 'package:mobile/screens/admin/admin_screen.dart';
 import 'package:mobile/screens/performance/performance_screen.dart';
 import 'package:mobile/screens/support/support_screen.dart';
 import 'package:mobile/screens/tasks/task_activity_feed_screen.dart';
+import 'package:mobile/screens/tasks/widgets/task_detail_modal.dart';
 import 'package:mobile/models/user_model.dart';
 
 /// Overlay “Daha çox” menyusunda bütün sıra eyni en (veb/mobil uyğun görünüş).
@@ -37,6 +41,8 @@ class _MainLayoutState extends State<MainLayout> {
   int _currentIndex = 0;
   String? _userAvatar;
   final NotificationService _notificationService = NotificationService();
+  bool _loadingNotificationTask = false;
+  bool _loggingOut = false;
 
   // Overlay for the custom "more" menu
   OverlayEntry? _overlayEntry;
@@ -55,13 +61,77 @@ class _MainLayoutState extends State<MainLayout> {
     _fetchUserData();
     _notificationService.initialize();
     ChatService().fetchGroups();
+    _notificationService.pendingTaskId.addListener(_openPendingTask);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingTask());
   }
 
   @override
   void dispose() {
-    _closeMoreMenu();
+    _notificationService.pendingTaskId.removeListener(_openPendingTask);
+    _overlayEntry?.remove();
     super.dispose();
   }
+
+  Future<void> _openPendingTask() async {
+    if (!mounted || _loggingOut || _loadingNotificationTask) return;
+    final taskId = _notificationService.pendingTaskId.value;
+    if (taskId == null) return;
+
+    _loadingNotificationTask = true;
+    try {
+      const storage = FlutterSecureStorage();
+      final token = await storage.read(key: 'access_token');
+      if (!mounted || _loggingOut) return;
+      if (token == null) {
+        await _handleLogout();
+        return;
+      }
+
+      final response = await ApiClient().dio.get<Map<String, dynamic>>(
+        '/tasks/tasks/$taskId/',
+      );
+      if (!mounted || !_canOpenNotificationTask(taskId)) return;
+      final task = response.data!;
+
+      if (_isMoreMenuOpen) _closeMoreMenu();
+      unawaited(showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => TaskDetailModal(task: task),
+      ));
+      _notificationService.clearPendingTask(taskId);
+    } catch (error) {
+      if (!mounted || !_canOpenNotificationTask(taskId)) return;
+      final status = error is DioException ? error.response?.statusCode : null;
+      if (status == 401) {
+        await _handleLogout();
+        return;
+      }
+
+      _notificationService.clearPendingTask(taskId);
+      final unavailable = status == 403 || status == 404;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(unavailable
+            ? 'Tapşırıq tapılmadı və ya giriş icazəniz yoxdur.'
+            : 'Tapşırıq açılmadı.'),
+        action: unavailable
+            ? null
+            : SnackBarAction(
+                label: 'Yenidən cəhd et',
+                onPressed: () => _notificationService.openTaskFromNotification(taskId),
+              ),
+      ));
+    } finally {
+      _loadingNotificationTask = false;
+      if (_notificationService.pendingTaskId.value != taskId) {
+        unawaited(_openPendingTask());
+      }
+    }
+  }
+
+  bool _canOpenNotificationTask(int taskId) =>
+      !_loggingOut && _notificationService.pendingTaskId.value == taskId;
 
   Future<void> _fetchUserData() async {
     try {
@@ -93,16 +163,28 @@ class _MainLayoutState extends State<MainLayout> {
   }
 
   Future<void> _handleLogout() async {
-    const storage = FlutterSecureStorage();
-    await LocationService.stop();
-    _notificationService.disconnect();
-    await storage.deleteAll();
-    if (mounted) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginScreen()),
-        (route) => false,
-      );
+    if (_loggingOut) return;
+    _loggingOut = true;
+    try {
+      const storage = FlutterSecureStorage();
+      await LocationService.stop();
+      _notificationService.disconnect();
+      await storage.delete(key: 'access_token');
+      await storage.delete(key: 'refresh_token');
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginScreen()),
+          (route) => false,
+        );
+      }
+    } catch (_) {
+      _loggingOut = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Çıxış etmək mümkün olmadı.')),
+        );
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../utils/permissions';
+import { taskLoginLink } from '../../utils/taskNotificationLink';
 import { Button, Result } from 'antd';
 
 const ProtectedRoute = ({ children, requiredPermissions, requireAll = false }) => {
@@ -13,7 +14,7 @@ const ProtectedRoute = ({ children, requiredPermissions, requireAll = false }) =
     }
 
     if (!user) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        return <Navigate to={taskLoginLink(location)} state={{ from: location }} replace />;
     }
 
     if (requiredPermissions) {

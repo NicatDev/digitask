@@ -2,6 +2,7 @@ import { initializeApp, getApps } from 'firebase/app';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 import { getFirebaseWebConfig, getFirebaseVapidKey } from '../config/firebase';
 import { registerFcmToken } from '../axios/api/account';
+import { taskNotificationLink } from '../utils/taskNotificationLink';
 
 let messagingSingleton = null;
 
@@ -69,13 +70,18 @@ export async function initWebFcm() {
         console.error('[FCM Web] Token backend-ə yazılmadı', e);
     }
 
-    onMessage(messagingSingleton, (payload) => {
+    onMessage(messagingSingleton, async (payload) => {
         const title = payload.notification?.title || 'Digitask';
         const body = payload.notification?.body || '';
         if (document.visibilityState === 'visible' && Notification.permission === 'granted') {
             // Ön planda: sistem tray bildirişi (WS toast ilə üst-üstə düşə bilər — ehtiyac olsa sonra incələyin).
             try {
-                new Notification(title, { body, tag: payload.data?.tag || 'digitask-fcm' });
+                const options = { body, tag: payload.data?.tag || 'digitask-fcm' };
+                if (taskNotificationLink(payload.data)) {
+                    await registration.showNotification(title, { ...options, data: payload.data });
+                } else {
+                    new Notification(title, options);
+                }
             } catch (err) {
                 console.warn('[FCM Web] Notification göstərilmədi', err);
             }

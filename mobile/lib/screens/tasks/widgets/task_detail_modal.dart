@@ -82,6 +82,7 @@ class _TaskDetailModalState extends State<TaskDetailModal> {
     setState(() => _actLoading = true);
     try {
       final res = await ApiClient().dio.get('/tasks/tasks/$_taskId/activity/');
+      if (!mounted) return;
       final data = res.data;
       if (data is List) {
         setState(() => _activities = data);
@@ -89,7 +90,7 @@ class _TaskDetailModalState extends State<TaskDetailModal> {
         setState(() => _activities = []);
       }
     } catch (_) {
-      setState(() => _activities = []);
+      if (mounted) setState(() => _activities = []);
     } finally {
       if (mounted) setState(() => _actLoading = false);
     }

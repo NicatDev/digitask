@@ -142,6 +142,7 @@ class TaskCard extends StatelessWidget {
                     onTap: () => showModalBottomSheet(
                       context: context,
                       isScrollControlled: true,
+                      useSafeArea: true,
                       builder: (_) => TaskDetailModal(
                         task: task,
                         allServices: allServices,

@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { Form, Input, Button, Card, Typography, message } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import styles from './style.module.scss';
 import { useAuth } from '../../context/AuthContext';
 import { loginUser } from '../../axios/api/account';
 import { handleApiError } from '../../utils/errorHandler';
+import { taskNotificationLink } from '../../utils/taskNotificationLink';
 
 const { Title } = Typography;
 
 const Login = () => {
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const { login } = useAuth();
 
     const onFinish = async (values) => {
@@ -23,7 +25,12 @@ const Login = () => {
             });
             login(response.data.access,response.data.refresh);
             message.success('Giriş uğurludur!');
-            navigate('/users');
+            const taskLink = taskNotificationLink({ task_id: searchParams.get('task') });
+            if (taskLink) {
+                navigate(taskLink, { replace: true });
+            } else {
+                navigate('/users');
+            }
 
         } catch (error) {
             console.error(error);

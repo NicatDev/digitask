@@ -27,11 +27,16 @@ class NotificationService {
   
   WebSocketChannel? _channel;
   final _storage = const FlutterSecureStorage();
+  static const _pendingTaskKey = 'pending_notification_task_id';
+  Future<void> _pendingTaskStorage = Future<void>.value();
+  Future<void>? _localInitialization;
+  bool _receivedTaskTap = false;
   
   // State
   final ValueNotifier<int> unreadCount = ValueNotifier<int>(0);
   final ValueNotifier<List<NotificationModel>> notifications =
       ValueNotifier<List<NotificationModel>>([]);
+  final ValueNotifier<int?> pendingTaskId = ValueNotifier<int?>(null);
 
   bool _isInitialized = false;
 
@@ -43,9 +48,94 @@ class NotificationService {
     return 'unknown';
   }
 
-  Future<void> initialize() async {
-    if (_isInitialized) return;
+  Future<void> initializeTaskNotificationTaps() async {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
 
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      final taskId = _taskIdFromPush(message);
+      if (taskId != null) openTaskFromNotification(taskId);
+    });
+
+    try {
+      final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+      if (initialMessage != null && !_receivedTaskTap) {
+        final taskId = _taskIdFromPush(initialMessage);
+        if (taskId != null) openTaskFromNotification(taskId);
+      }
+    } catch (error) {
+      debugPrint('Could not read initial push notification: $error');
+    }
+
+    if (Platform.isAndroid) {
+      try {
+        final details =
+            await _localNotifications.getNotificationAppLaunchDetails();
+        if (details?.didNotificationLaunchApp == true &&
+            !_receivedTaskTap) {
+          _handleLocalNotificationTap(details?.notificationResponse?.payload);
+        }
+        await _initializeLocalNotifications();
+      } catch (error) {
+        debugPrint('Could not read initial local notification: $error');
+      }
+    }
+
+    await _updatePendingTaskStorage(() async {
+      final storedId = await _storage.read(key: _pendingTaskKey);
+      if (!_receivedTaskTap) {
+        pendingTaskId.value = NotificationModel.parseTaskId(storedId);
+      }
+    });
+  }
+
+  static int? _taskIdFromPush(RemoteMessage message) {
+    final data = message.data;
+    if (data['type'] != 'notification' ||
+        data['notification_type'] == 'chat_message') {
+      return null;
+    }
+    return NotificationModel.parseTaskId(data['task_id']);
+  }
+
+  void _handleLocalNotificationTap(String? payload) {
+    final taskId = NotificationModel.parseTaskId(payload);
+    if (taskId != null) openTaskFromNotification(taskId);
+  }
+
+  void openTaskFromNotification(int taskId) {
+    _receivedTaskTap = true;
+    if (pendingTaskId.value == taskId) return;
+    unawaited(_updatePendingTaskStorage(
+      () => _storage.write(key: _pendingTaskKey, value: taskId.toString()),
+    ));
+    pendingTaskId.value = taskId;
+  }
+
+  void clearPendingTask(int taskId) {
+    if (pendingTaskId.value != taskId) return;
+    unawaited(_updatePendingTaskStorage(
+      () => _storage.delete(key: _pendingTaskKey),
+    ));
+    pendingTaskId.value = null;
+  }
+
+  Future<void> _updatePendingTaskStorage(Future<void> Function() update) {
+    // Keep a new tap from racing a previous task's storage cleanup.
+    return _pendingTaskStorage = _pendingTaskStorage.then((_) => update()).catchError(
+      (Object error) => debugPrint('Could not update pending task: $error'),
+    );
+  }
+
+  Future<void> _initializeLocalNotifications() async {
+    try {
+      await (_localInitialization ??= _configureLocalNotifications());
+    } catch (_) {
+      _localInitialization = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _configureLocalNotifications() async {
     // Initialize Local Notifications
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@drawable/ic_notification');
@@ -61,9 +151,15 @@ class NotificationService {
     await _localNotifications.initialize(
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        // Handle notification tap
+        _handleLocalNotificationTap(response.payload);
       },
     );
+  }
+
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    await _initializeLocalNotifications();
 
     // Create Android notification channel at startup.
     // Android 8+ (API 26+) requires the channel to exist BEFORE any FCM
@@ -191,6 +287,7 @@ class NotificationService {
             title: notification.title ?? 'DigiTask',
             body: notification.body ?? '',
             tag: message.data['tag'],
+            taskId: _taskIdFromPush(message),
           );
         } catch (e, st) {
           NotificationDiagnosticsService.instance.report(
@@ -338,6 +435,7 @@ class NotificationService {
     required String title,
     required String body,
     String? tag,
+    int? taskId,
   }) async {
     final AndroidNotificationDetails androidPlatformChannelSpecifics =
         AndroidNotificationDetails(
@@ -361,6 +459,7 @@ class NotificationService {
       title: title,
       body: body,
       notificationDetails: platformChannelSpecifics,
+      payload: taskId?.toString(),
     );
   }
 

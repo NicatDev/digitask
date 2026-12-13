@@ -13,6 +13,7 @@ import 'firebase_options.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:mobile/core/services/notification_diagnostics_service.dart';
+import 'package:mobile/core/services/notification_service.dart';
 
 // Top-level background message handler (must be top-level function)
 @pragma('vm:entry-point')
@@ -77,6 +78,7 @@ void main() async {
   
   // Set up background message handler
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  unawaited(NotificationService().initializeTaskNotificationTaps());
   
   // Request iOS notification permissions
   await FirebaseMessaging.instance.requestPermission(

@@ -3,6 +3,7 @@ import axiosInstance from '../axios';
 import { notification } from 'antd';
 import { useAuth } from './AuthContext';
 import { initWebFcm } from '../services/webFcm';
+import { taskNotificationLink } from '../utils/taskNotificationLink';
 
 const NotificationContext = createContext();
 
@@ -87,9 +88,11 @@ export const NotificationProvider = ({ children }) => {
                     });
 
                     // Auto-dismiss toast after 15 seconds.
+                    const taskLink = taskNotificationLink(incoming);
+                    const title = incoming.title || 'Yeni bildiriş';
                     notification.open({
                         key: `notif-${incoming.id}`,
-                        message: incoming.title || 'Yeni bildiriş',
+                        message: taskLink ? <a href={taskLink}>{title}</a> : title,
                         description: incoming.message || '',
                         placement: 'bottomLeft',
                         duration: 15,

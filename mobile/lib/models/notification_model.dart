@@ -7,6 +7,7 @@ class NotificationModel {
   final String notificationType;
   final DateTime createdAt;
   final bool isRead;
+  final int? relatedTaskId;
 
   NotificationModel({
     required this.id,
@@ -15,7 +16,13 @@ class NotificationModel {
     required this.notificationType,
     required this.createdAt,
     this.isRead = false,
+    this.relatedTaskId,
   });
+
+  static int? parseTaskId(Object? value) {
+    final id = int.tryParse(value?.toString() ?? '');
+    return id != null && id > 0 ? id : null;
+  }
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
     return NotificationModel(
@@ -25,6 +32,7 @@ class NotificationModel {
       notificationType: json['notification_type'] ?? 'general',
       createdAt: parseServerTime(json['created_at']),
       isRead: json['is_read'] ?? false,
+      relatedTaskId: parseTaskId(json['related_task']),
     );
   }
 }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { taskLoginLink } from '../utils/taskNotificationLink';
 
 // Determine if we're in production
 const isProduction = true || window.location.hostname === 'new.digitask.digigroup.az' ||
@@ -78,7 +79,7 @@ axiosInstance.interceptors.response.use(
             }
 
             if (originalRequest.url.includes('/token/refresh/')) {
-                window.location.href = '/login';
+                window.location.href = taskLoginLink(window.location);
                 return Promise.reject(error);
             }
 
@@ -119,11 +120,11 @@ axiosInstance.interceptors.response.use(
                     .catch((err) => {
                         processQueue(err, null);
                         isRefreshing = false;
-                        window.location.href = '/login';
+                        window.location.href = taskLoginLink(window.location);
                         return Promise.reject(err);
                     });
             } else {
-                window.location.href = '/login';
+                window.location.href = taskLoginLink(window.location);
                 return Promise.reject(error);
             }
         }

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { List, Card, Empty, Spin, Typography, Button, message } from 'antd';
 import { BellOutlined, CheckOutlined } from '@ant-design/icons';
+import { Link } from 'react-router-dom';
 import axiosInstance from '../../axios';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { useNotifications } from '../../context/NotificationContext';
+import { taskNotificationLink } from '../../utils/taskNotificationLink';
 import styles from './style.module.scss';
 
 dayjs.extend(relativeTime);
@@ -81,27 +83,30 @@ const NotificationsPage = () => {
                     ) : (
                         <List
                             dataSource={notifications}
-                            renderItem={(item) => (
-                                <List.Item className={styles.notificationItem}>
-                                    <List.Item.Meta
-                                        avatar={
-                                            <div className={styles.notificationIcon}>
-                                                {getNotificationIcon(item.notification_type)}
-                                            </div>
-                                        }
-                                        title={item.title}
-                                        description={
-                                            <div>
-                                                <Text>{item.message}</Text>
-                                                <br />
-                                                <Text type="secondary" style={{ fontSize: 12 }}>
-                                                    {dayjs(item.created_at).fromNow()}
-                                                </Text>
-                                            </div>
-                                        }
-                                    />
-                                </List.Item>
-                            )}
+                            renderItem={(item) => {
+                                const taskLink = taskNotificationLink(item);
+                                return (
+                                    <List.Item className={styles.notificationItem}>
+                                        <List.Item.Meta
+                                            avatar={
+                                                <div className={styles.notificationIcon}>
+                                                    {getNotificationIcon(item.notification_type)}
+                                                </div>
+                                            }
+                                            title={taskLink ? <Link to={taskLink}>{item.title}</Link> : item.title}
+                                            description={
+                                                <div>
+                                                    <Text>{item.message}</Text>
+                                                    <br />
+                                                    <Text type="secondary" style={{ fontSize: 12 }}>
+                                                        {dayjs(item.created_at).fromNow()}
+                                                    </Text>
+                                                </div>
+                                            }
+                                        />
+                                    </List.Item>
+                                );
+                            }}
                         />
                     )}
                 </Spin>
