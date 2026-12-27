@@ -49,7 +49,11 @@ class NotificationService {
   }
 
   Future<void> initializeTaskNotificationTaps() async {
-    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
 
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       final taskId = _taskIdFromPush(message);
@@ -66,7 +70,7 @@ class NotificationService {
       debugPrint('Could not read initial push notification: $error');
     }
 
-    if (Platform.isAndroid) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         final details =
             await _localNotifications.getNotificationAppLaunchDetails();
@@ -159,13 +163,12 @@ class NotificationService {
   Future<void> initialize() async {
     if (_isInitialized) return;
 
-    await _initializeLocalNotifications();
-
     // Create Android notification channel at startup.
     // Android 8+ (API 26+) requires the channel to exist BEFORE any FCM
     // notification with that channel_id arrives, otherwise the system
     // silently drops the notification.
     if (!kIsWeb && Platform.isAndroid) {
+      await _initializeLocalNotifications();
       const AndroidNotificationChannel channel = AndroidNotificationChannel(
         'digitask_notifications',
         'DigiTask Notifications',

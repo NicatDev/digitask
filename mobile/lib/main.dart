@@ -34,7 +34,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   // Initialize Firebase
@@ -78,24 +78,40 @@ void main() async {
   
   // Set up background message handler
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-  unawaited(NotificationService().initializeTaskNotificationTaps());
-  
-  // Request iOS notification permissions
-  await FirebaseMessaging.instance.requestPermission(
-    alert: true,
-    badge: true,
-    sound: true,
-    provisional: false,
-  );
-  
-  // Set foreground notification presentation options (iOS)
-  await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-    alert: true,
-    badge: true,
-    sound: true,
-  );
-  
+
+  final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  if (!isIOS) {
+    unawaited(NotificationService().initializeTaskNotificationTaps());
+    await FirebaseMessaging.instance.requestPermission();
+  }
+
   runApp(const MyApp());
+  if (isIOS) {
+    // Let the scene render before reading the launch notification. Permission
+    // is requested after authentication in LoginScreen/MainLayout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(NotificationService().initializeTaskNotificationTaps());
+      unawaited(_configureIosPresentation());
+    });
+  }
+}
+
+Future<void> _configureIosPresentation() async {
+  try {
+    await FirebaseMessaging.instance
+        .setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+  } catch (error, stack) {
+    await NotificationDiagnosticsService.instance.report(
+      source: 'notification_startup',
+      message: 'Failed to configure notifications',
+      error: error,
+      stackTrace: stack,
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
